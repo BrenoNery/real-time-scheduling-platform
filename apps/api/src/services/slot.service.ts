@@ -62,10 +62,15 @@ export class SlotService {
    * `created` is this request's inserts; `slots` is the full overlapping window
    * (including BOOKED/BLOCKED).
    */
-  async generateSlots(body: GenerateSlotsBody): Promise<GenerateSlotsResponse<SlotWithService>> {
+  async generateSlots(
+    body: GenerateSlotsBody,
+    providerId: string,
+  ): Promise<GenerateSlotsResponse<SlotWithService>> {
     const { serviceId, startDate, endDate, windowStart, windowEnd } = body;
 
-    const service = await this.prisma.service.findUnique({ where: { id: serviceId } });
+    const service = await this.prisma.service.findUnique({
+      where: { id: serviceId, providerId },
+    });
     if (!service) {
       throw new NotFoundError("Service", serviceId);
     }
@@ -141,9 +146,13 @@ export class SlotService {
    * either commits first (and this call sees BOOKED) or waits for this transaction.
    * BOOKED is reachable only through POST /bookings.
    */
-  async updateSlotStatus(id: string, { status }: UpdateSlotBody): Promise<SlotWithService> {
+  async updateSlotStatus(
+    id: string,
+    { status }: UpdateSlotBody,
+    providerId: string,
+  ): Promise<SlotWithService> {
     return this.prisma.$transaction(async (tx) => {
-      const locked = await this.lockService.acquireSlotRowLock(tx, id);
+      const locked = await this.lockService.acquireSlotRowLock(tx, id, providerId);
 
       if (!locked) {
         throw new NotFoundError("Slot", id);

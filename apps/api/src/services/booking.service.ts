@@ -70,9 +70,13 @@ export class BookingService {
     return booking;
   }
 
-  async listBookings(query: ListBookingsQuery = {}): Promise<BookingWithRelations[]> {
+  async listBookings(
+    providerId: string,
+    query: ListBookingsQuery = {},
+  ): Promise<BookingWithRelations[]> {
     return this.prisma.booking.findMany({
       where: {
+        slot: { service: { providerId } },
         ...(query.clientId !== undefined ? { clientId: query.clientId } : {}),
         ...(query.status !== undefined ? { status: query.status } : {}),
       },
@@ -81,9 +85,9 @@ export class BookingService {
     });
   }
 
-  async getBookingById(id: string): Promise<BookingWithRelations> {
+  async getBookingById(id: string, providerId: string): Promise<BookingWithRelations> {
     const booking = await this.prisma.booking.findUnique({
-      where: { id },
+      where: { id, slot: { service: { providerId } } },
       include: bookingInclude,
     });
 
@@ -96,15 +100,18 @@ export class BookingService {
 
   /**
    * Soft-cancel a booking: lock row → CANCELLED + cancelledAt → free TimeSlot.
-   * Already-cancelled bookings return NOT_FOUND (same as missing).
+   * Already-cancelled bookings return NOT_FOUND (same as missing), as does another
+   * provider's booking, whatever its status. Only the booking row is locked.
    */
-  async cancelBooking(id: string): Promise<BookingWithRelations> {
+  async cancelBooking(id: string, providerId: string): Promise<BookingWithRelations> {
     const booking = await this.prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<Array<{ id: string; status: string; slot_id: string }>>`
-        SELECT id, status, slot_id
-        FROM bookings
-        WHERE id = ${id}::uuid
-        FOR UPDATE
+        SELECT b.id, b.status, b.slot_id
+        FROM bookings b
+        JOIN time_slots t ON t.id = b.slot_id
+        JOIN services s ON s.id = t.service_id
+        WHERE b.id = ${id}::uuid AND s.provider_id = ${providerId}::uuid
+        FOR UPDATE OF b
       `;
 
       const locked = rows[0];

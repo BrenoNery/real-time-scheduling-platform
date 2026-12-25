@@ -35,14 +35,20 @@ export class LockService {
 
   /**
    * Lock an existing slot row regardless of status, for transitions that must read
-   * the current status before deciding (block/unblock). Returns null when missing.
+   * the current status before deciding (block/unblock). Returns null when the slot is
+   * missing or belongs to another provider's service.
    */
-  async acquireSlotRowLock(tx: DbTransaction, slotId: string): Promise<LockedSlotRow | null> {
+  async acquireSlotRowLock(
+    tx: DbTransaction,
+    slotId: string,
+    providerId: string,
+  ): Promise<LockedSlotRow | null> {
     const rows = await tx.$queryRaw<LockedSlotRow[]>`
-      SELECT id, status, starts_at, ends_at
-      FROM time_slots
-      WHERE id = ${slotId}::uuid
-      FOR UPDATE
+      SELECT t.id, t.status, t.starts_at, t.ends_at
+      FROM time_slots t
+      JOIN services s ON s.id = t.service_id
+      WHERE t.id = ${slotId}::uuid AND s.provider_id = ${providerId}::uuid
+      FOR UPDATE OF t
     `;
 
     return rows[0] ?? null;

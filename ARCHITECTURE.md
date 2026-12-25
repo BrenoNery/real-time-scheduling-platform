@@ -511,7 +511,7 @@ Tracked in **Phase 6 — Authentication & Access Control**. SMS, webhooks, produ
 
 ### Ownership & Client Self-Service (Phase 7)
 
-Tracked in **Phase 7 — Ownership & Client Self-Service**. This phase is planned; none of it is implemented yet. Password reset or claim, `REMINDER` jobs, `COMPLETED` transitions, SMS, webhooks, production deploy, and the Prisma 7 upgrade (BRE-81) stay out of this phase.
+Tracked in **Phase 7 — Ownership & Client Self-Service**. Provider ownership scoping (BRE-109) is implemented; BRE-110 and BRE-111 are still planned. Password reset or claim, `REMINDER` jobs, `COMPLETED` transitions, SMS, webhooks, production deploy, and the Prisma 7 upgrade (BRE-81) stay out of this phase.
 
 - Provider ownership scoping — BRE-109. `GET /bookings`, `GET /bookings/:id`, `DELETE /bookings/:id`, `PATCH /slots/:id`, and `POST /slots/generate` are limited to services where `Service.providerId` equals the token `sub`. A resource that belongs to another provider returns 404 `NOT_FOUND`, so its existence is not leaked.
 - Client bookings API — BRE-110. `GET /me/bookings` (`CLIENT`) returns the client's own bookings, newest first, cancelled ones included. `DELETE /bookings/:id` also accepts the owning `CLIENT` through the existing cancellation path (the slot becomes rebookable and the cancellation email job is enqueued). Another client's booking returns 404.

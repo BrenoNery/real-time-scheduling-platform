@@ -42,7 +42,7 @@ export function registerSlotRoutes(app: FastifyInstance): void {
     }
 
     try {
-      const slots = await slotService.generateSlots(parsed.data);
+      const slots = await slotService.generateSlots(parsed.data, request.user.sub);
       return reply.status(201).send(slots);
     } catch (err) {
       if (isNotFoundError(err)) {
@@ -78,7 +78,11 @@ export function registerSlotRoutes(app: FastifyInstance): void {
     }
 
     try {
-      const slot = await slotService.updateSlotStatus(parsedParams.data.id, parsedBody.data);
+      const slot = await slotService.updateSlotStatus(
+        parsedParams.data.id,
+        parsedBody.data,
+        request.user.sub,
+      );
       return reply.status(200).send(slot);
     } catch (err) {
       if (isNotFoundError(err)) {
