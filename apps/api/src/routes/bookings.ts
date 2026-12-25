@@ -17,6 +17,7 @@ export function registerBookingRoutes(app: FastifyInstance): void {
   // The rate limit runs after requireRole (preHandler order), so only authenticated clients count.
   const clientOnly = { preHandler: requireRole(Role.CLIENT), config: { rateLimit: {} } };
   const providerOnly = { preHandler: requireRole(Role.PROVIDER) };
+  const providerOrClient = { preHandler: requireRole(Role.PROVIDER, Role.CLIENT) };
 
   app.post("/bookings", clientOnly, async (request, reply) => {
     const parsed = createBookingBodySchema.safeParse(request.body);
@@ -61,6 +62,11 @@ export function registerBookingRoutes(app: FastifyInstance): void {
     return reply.status(200).send(bookings);
   });
 
+  app.get("/me/bookings", { preHandler: requireRole(Role.CLIENT) }, async (request, reply) => {
+    const bookings = await bookingService.listClientBookings(request.user.sub);
+    return reply.status(200).send(bookings);
+  });
+
   app.get("/bookings/:id", providerOnly, async (request, reply) => {
     const parsed = bookingIdParamsSchema.safeParse(request.params);
     if (!parsed.success) {
@@ -88,7 +94,7 @@ export function registerBookingRoutes(app: FastifyInstance): void {
     }
   });
 
-  app.delete("/bookings/:id", providerOnly, async (request, reply) => {
+  app.delete("/bookings/:id", providerOrClient, async (request, reply) => {
     const parsed = bookingIdParamsSchema.safeParse(request.params);
     if (!parsed.success) {
       return reply.status(422).send(
@@ -99,7 +105,7 @@ export function registerBookingRoutes(app: FastifyInstance): void {
     }
 
     try {
-      const booking = await bookingService.cancelBooking(parsed.data.id, request.user.sub);
+      const booking = await bookingService.cancelBooking(parsed.data.id, request.user);
       return reply.status(200).send(booking);
     } catch (err) {
       if (isNotFoundError(err)) {

@@ -1,4 +1,4 @@
-import { Prisma, type PrismaClient } from "@repo/database";
+import { Prisma, Role, type PrismaClient } from "@repo/database";
 import { NotFoundError, SlotUnavailableError, type ListBookingsQuery } from "@repo/shared";
 import {
   enqueueBookingCancellation,
@@ -9,7 +9,7 @@ import { LockService } from "./lock.service.js";
 
 const bookingInclude = {
   slot: { include: { service: true } },
-  client: true,
+  client: { omit: { passwordHash: true } },
 } as const;
 
 type BookingWithRelations = Prisma.BookingGetPayload<{
@@ -85,6 +85,14 @@ export class BookingService {
     });
   }
 
+  async listClientBookings(clientId: string): Promise<BookingWithRelations[]> {
+    return this.prisma.booking.findMany({
+      where: { clientId },
+      include: bookingInclude,
+      orderBy: { bookedAt: "desc" },
+    });
+  }
+
   async getBookingById(id: string, providerId: string): Promise<BookingWithRelations> {
     const booking = await this.prisma.booking.findUnique({
       where: { id, slot: { service: { providerId } } },
@@ -101,16 +109,24 @@ export class BookingService {
   /**
    * Soft-cancel a booking: lock row → CANCELLED + cancelledAt → free TimeSlot.
    * Already-cancelled bookings return NOT_FOUND (same as missing), as does another
-   * provider's booking, whatever its status. Only the booking row is locked.
+   * provider's or client's booking, whatever its status. Only the booking row is locked.
    */
-  async cancelBooking(id: string, providerId: string): Promise<BookingWithRelations> {
+  async cancelBooking(
+    id: string,
+    actor: { sub: string; role: Role },
+  ): Promise<BookingWithRelations> {
+    const ownedByActor =
+      actor.role === Role.CLIENT
+        ? Prisma.sql`b.client_id = ${actor.sub}::uuid`
+        : Prisma.sql`s.provider_id = ${actor.sub}::uuid`;
+
     const booking = await this.prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<Array<{ id: string; status: string; slot_id: string }>>`
         SELECT b.id, b.status, b.slot_id
         FROM bookings b
         JOIN time_slots t ON t.id = b.slot_id
         JOIN services s ON s.id = t.service_id
-        WHERE b.id = ${id}::uuid AND s.provider_id = ${providerId}::uuid
+        WHERE b.id = ${id}::uuid AND ${ownedByActor}
         FOR UPDATE OF b
       `;
 
