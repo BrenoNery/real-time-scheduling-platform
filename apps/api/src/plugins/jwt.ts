@@ -25,9 +25,9 @@ export async function registerJwtPlugin(app: FastifyInstance): Promise<void> {
 
 /**
  * preHandler for protected routes: 401 when the bearer token is missing, invalid or
- * expired, 403 when it belongs to another role. On success `request.user` is set.
+ * expired, 403 when it belongs to a role that is not allowed. On success `request.user` is set.
  */
-export function requireRole(role: Role) {
+export function requireRole(...roles: Role[]) {
   return async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       await request.jwtVerify();
@@ -37,10 +37,12 @@ export function requireRole(role: Role) {
         .send(apiError(ErrorCode.UNAUTHORIZED, "A valid bearer token is required."));
     }
 
-    if (request.user.role !== role) {
+    if (!roles.includes(request.user.role)) {
       return reply
         .status(403)
-        .send(apiError(ErrorCode.FORBIDDEN, `This action requires the ${role} role.`));
+        .send(
+          apiError(ErrorCode.FORBIDDEN, `This action requires the ${roles.join(" or ")} role.`),
+        );
     }
   };
 }

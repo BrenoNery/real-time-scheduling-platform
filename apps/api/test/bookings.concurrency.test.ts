@@ -18,6 +18,7 @@ describe("POST /bookings concurrency (BRE-37)", () => {
   let availableSlotId: string;
   let bookedSlotId: string;
   let rebookSlotId: string;
+  let cancelRaceSlotId: string;
   let clientIds: string[];
 
   before(async () => {
@@ -77,6 +78,16 @@ describe("POST /bookings concurrency (BRE-37)", () => {
     bookedSlotId = bookedSlot.id;
     rebookSlotId = rebookSlot.id;
 
+    const cancelRaceSlot = await prisma.timeSlot.create({
+      data: {
+        serviceId,
+        startsAt: new Date(Date.UTC(2030, 0, 1, 13, 0, 0)),
+        endsAt: new Date(Date.UTC(2030, 0, 1, 13, 30, 0)),
+        status: SlotStatus.AVAILABLE,
+      },
+    });
+    cancelRaceSlotId = cancelRaceSlot.id;
+
     clientIds = [];
     for (let i = 0; i < CONCURRENCY; i++) {
       const client = await prisma.user.create({
@@ -101,7 +112,9 @@ describe("POST /bookings concurrency (BRE-37)", () => {
 
   after(async () => {
     try {
-      const slotIds = [availableSlotId, bookedSlotId, rebookSlotId].filter(Boolean);
+      const slotIds = [availableSlotId, bookedSlotId, rebookSlotId, cancelRaceSlotId].filter(
+        Boolean,
+      );
       if (slotIds.length > 0) {
         const bookings = await prisma.booking.findMany({
           where: { slotId: { in: slotIds } },
@@ -301,5 +314,29 @@ describe("POST /bookings concurrency (BRE-37)", () => {
     assert.equal(cancelled[0]!.id, original.id);
     assert.equal(confirmed.length, 1);
     assert.ok(clientIds.includes(confirmed[0]!.clientId));
+  });
+
+  it("cancels once when the client and the provider race (BRE-110)", async () => {
+    const asClient = authHeader(app, clientIds[0]!, Role.CLIENT);
+    const first = await app.inject({
+      method: "POST",
+      url: "/bookings",
+      headers: asClient,
+      payload: { slotId: cancelRaceSlotId },
+    });
+    assert.equal(first.statusCode, 201);
+    const { id } = first.json() as { id: string };
+
+    const responses = await Promise.all(
+      [asClient, asProvider].map((headers) =>
+        app.inject({ method: "DELETE", url: `/bookings/${id}`, headers }),
+      ),
+    );
+
+    assert.deepEqual(responses.map((res) => res.statusCode).sort(), [200, 404]);
+    assert.equal(
+      await prisma.notificationJob.count({ where: { bookingId: id, type: "CANCELLATION" } }),
+      1,
+    );
   });
 });

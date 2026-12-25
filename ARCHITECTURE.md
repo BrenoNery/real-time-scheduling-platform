@@ -504,14 +504,14 @@ Tracked in **Phase 6 — Authentication & Access Control**. SMS, webhooks, produ
 
 - JWT-based authentication (Fastify `@fastify/jwt`) — BRE-90
 - Role-based access control (Provider vs Client) — BRE-91
-  - Public: `GET /health`, `POST /auth/login`, `POST /auth/register`, `GET /slots`. `PROVIDER`: `POST /slots/generate`, `PATCH /slots/:id`, `GET /bookings`, `GET /bookings/:id`, `DELETE /bookings/:id`. `CLIENT`: `POST /bookings`, which books the token subject and rejects a body `clientId` (422).
+  - Public: `GET /health`, `POST /auth/login`, `POST /auth/register`, `GET /slots`. `PROVIDER`: `POST /slots/generate`, `PATCH /slots/:id`, `GET /bookings`, `GET /bookings/:id`, `DELETE /bookings/:id`. `CLIENT`: `POST /bookings`, which books the token subject and rejects a body `clientId` (422), `GET /me/bookings`, and `DELETE /bookings/:id` for its own bookings only.
   - The web keeps the token in an httpOnly `session` cookie. `proxy.ts` verifies it with the same `JWT_SECRET` and sends anyone without a `PROVIDER` token from `/dashboard` to `/login`; Server Actions forward the token so the API still enforces the role.
 - Rate limiting on booking creation (`@fastify/rate-limit`) — BRE-92
 - CORS restricted to the web origin — BRE-93
 
 ### Ownership & Client Self-Service (Phase 7)
 
-Tracked in **Phase 7 — Ownership & Client Self-Service**. Provider ownership scoping (BRE-109) is implemented; BRE-110 and BRE-111 are still planned. Password reset or claim, `REMINDER` jobs, `COMPLETED` transitions, SMS, webhooks, production deploy, and the Prisma 7 upgrade (BRE-81) stay out of this phase.
+Tracked in **Phase 7 — Ownership & Client Self-Service**. Provider ownership scoping (BRE-109) and the client bookings API (BRE-110) are implemented; BRE-111 is still planned. Password reset or claim, `REMINDER` jobs, `COMPLETED` transitions, SMS, webhooks, production deploy, and the Prisma 7 upgrade (BRE-81) stay out of this phase.
 
 - Provider ownership scoping — BRE-109. `GET /bookings`, `GET /bookings/:id`, `DELETE /bookings/:id`, `PATCH /slots/:id`, and `POST /slots/generate` are limited to services where `Service.providerId` equals the token `sub`. A resource that belongs to another provider returns 404 `NOT_FOUND`, so its existence is not leaked.
 - Client bookings API — BRE-110. `GET /me/bookings` (`CLIENT`) returns the client's own bookings, newest first, cancelled ones included. `DELETE /bookings/:id` also accepts the owning `CLIENT` through the existing cancellation path (the slot becomes rebookable and the cancellation email job is enqueued). Another client's booking returns 404.
