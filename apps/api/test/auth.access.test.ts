@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { randomUUID } from "node:crypto";
 import { BookingStatus, Role, SlotStatus, prisma } from "@repo/database";
-import { ErrorCode } from "@repo/shared";
+import { ErrorCode, NotFoundError } from "@repo/shared";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
 import { authHeader } from "./auth-header.js";
@@ -177,5 +177,210 @@ describe("Provider and Client access control (BRE-91)", () => {
 
     const slots = await app.inject({ method: "GET", url: `/slots?serviceId=${serviceId}` });
     assert.equal(slots.statusCode, 200);
+  });
+});
+
+describe("Provider ownership scoping (BRE-109)", () => {
+  let app: FastifyInstance;
+  let ownerId: string;
+  let otherId: string;
+  let clientId: string;
+  let serviceId: string;
+  let confirmedSlotId: string;
+  let cancelledSlotId: string;
+  let freeSlotId: string;
+  let confirmedId: string;
+  let cancelledId: string;
+  let asOwner: { authorization: string };
+  let asOther: { authorization: string };
+
+  before(async () => {
+    const runId = randomUUID();
+    app = await buildApp({ logger: false });
+
+    const [owner, other, client] = await Promise.all(
+      [Role.PROVIDER, Role.PROVIDER, Role.CLIENT].map((role, i) =>
+        prisma.user.create({
+          data: { email: `bre109-${i}-${runId}@test.local`, name: `BRE-109 User ${i}`, role },
+        }),
+      ),
+    );
+    ownerId = owner!.id;
+    otherId = other!.id;
+    clientId = client!.id;
+    asOwner = authHeader(app, ownerId, Role.PROVIDER);
+    asOther = authHeader(app, otherId, Role.PROVIDER);
+
+    const service = await prisma.service.create({
+      data: {
+        providerId: ownerId,
+        name: `BRE-109 Service ${runId}`,
+        description: "Ownership test service",
+        durationMinutes: 30,
+      },
+    });
+    serviceId = service.id;
+
+    const [confirmedSlot, cancelledSlot, freeSlot] = await Promise.all(
+      [SlotStatus.BOOKED, SlotStatus.AVAILABLE, SlotStatus.AVAILABLE].map((status, i) =>
+        prisma.timeSlot.create({
+          data: {
+            serviceId,
+            startsAt: new Date(Date.UTC(2034, 0, 1, 10 + i)),
+            endsAt: new Date(Date.UTC(2034, 0, 1, 10 + i, 30)),
+            status,
+          },
+        }),
+      ),
+    );
+    confirmedSlotId = confirmedSlot!.id;
+    cancelledSlotId = cancelledSlot!.id;
+    freeSlotId = freeSlot!.id;
+
+    const confirmed = await prisma.booking.create({
+      data: { slotId: confirmedSlotId, clientId, status: BookingStatus.CONFIRMED },
+    });
+    confirmedId = confirmed.id;
+    const cancelled = await prisma.booking.create({
+      data: {
+        slotId: cancelledSlotId,
+        clientId,
+        status: BookingStatus.CANCELLED,
+        cancelledAt: new Date(),
+      },
+    });
+    cancelledId = cancelled.id;
+  });
+
+  after(async () => {
+    try {
+      if (serviceId) {
+        const where = { slot: { serviceId } };
+        await prisma.notificationJob.deleteMany({ where: { booking: where } });
+        await prisma.booking.deleteMany({ where });
+        await prisma.timeSlot.deleteMany({ where: { serviceId } });
+        await prisma.service.deleteMany({ where: { id: serviceId } });
+      }
+      const userIds = [ownerId, otherId, clientId].filter(Boolean);
+      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    } finally {
+      await app.close();
+    }
+  });
+
+  /** The exact body a missing resource gets, so a denied request leaks nothing. */
+  function assertMissing(
+    res: { statusCode: number; json: () => unknown },
+    resource: string,
+    id: string,
+  ) {
+    assert.equal(res.statusCode, 404);
+    assert.deepEqual(res.json(), {
+      error: {
+        code: ErrorCode.NOT_FOUND,
+        message: new NotFoundError(resource, id).message,
+        details: { resource, id },
+      },
+    });
+  }
+
+  async function listedIds(headers: { authorization: string }, query = "") {
+    const res = await app.inject({ method: "GET", url: `/bookings${query}`, headers });
+    assert.equal(res.statusCode, 200);
+    return (res.json() as Array<{ id: string }>).map((booking) => booking.id).sort();
+  }
+
+  it("GET /bookings lists only the provider's own bookings, filters included", async () => {
+    assert.deepEqual(await listedIds(asOwner), [confirmedId, cancelledId].sort());
+    assert.deepEqual(await listedIds(asOwner, "?status=CONFIRMED"), [confirmedId]);
+    assert.deepEqual(await listedIds(asOther), []);
+    assert.deepEqual(await listedIds(asOther, `?clientId=${clientId}&status=CONFIRMED`), []);
+  });
+
+  it("GET /bookings/:id hides another provider's booking", async () => {
+    const url = `/bookings/${confirmedId}`;
+    const denied = await app.inject({ method: "GET", url, headers: asOther });
+    assertMissing(denied, "Booking", confirmedId);
+
+    const own = await app.inject({ method: "GET", url, headers: asOwner });
+    assert.equal(own.statusCode, 200);
+  });
+
+  it("DELETE /bookings/:id hides another provider's booking and changes nothing", async () => {
+    for (const id of [confirmedId, cancelledId]) {
+      const denied = await app.inject({
+        method: "DELETE",
+        url: `/bookings/${id}`,
+        headers: asOther,
+      });
+      assertMissing(denied, "Booking", id);
+    }
+
+    const booking = await prisma.booking.findUniqueOrThrow({ where: { id: confirmedId } });
+    assert.equal(booking.status, BookingStatus.CONFIRMED);
+    assert.equal(booking.cancelledAt, null);
+    const slot = await prisma.timeSlot.findUniqueOrThrow({ where: { id: confirmedSlotId } });
+    assert.equal(slot.status, SlotStatus.BOOKED);
+    assert.equal(await prisma.notificationJob.count({ where: { bookingId: confirmedId } }), 0);
+
+    const own = await app.inject({
+      method: "DELETE",
+      url: `/bookings/${confirmedId}`,
+      headers: asOwner,
+    });
+    assert.equal(own.statusCode, 200);
+  });
+
+  it("PATCH /slots/:id hides another provider's slot, booked or not", async () => {
+    const bookedSlot = await prisma.timeSlot.update({
+      where: { id: cancelledSlotId },
+      data: { status: SlotStatus.BOOKED },
+    });
+
+    for (const id of [freeSlotId, bookedSlot.id]) {
+      const denied = await app.inject({
+        method: "PATCH",
+        url: `/slots/${id}`,
+        headers: asOther,
+        payload: { status: SlotStatus.BLOCKED },
+      });
+      assertMissing(denied, "Slot", id);
+    }
+
+    const free = await prisma.timeSlot.findUniqueOrThrow({ where: { id: freeSlotId } });
+    assert.equal(free.status, SlotStatus.AVAILABLE);
+    const booked = await prisma.timeSlot.findUniqueOrThrow({ where: { id: bookedSlot.id } });
+    assert.equal(booked.status, SlotStatus.BOOKED);
+
+    const own = await app.inject({
+      method: "PATCH",
+      url: `/slots/${freeSlotId}`,
+      headers: asOwner,
+      payload: { status: SlotStatus.BLOCKED },
+    });
+    assert.equal(own.statusCode, 200);
+  });
+
+  it("POST /slots/generate hides another provider's service and creates nothing", async () => {
+    const payload = { serviceId, startDate: "2034-01-02", endDate: "2034-01-02" };
+    const before = await prisma.timeSlot.count({ where: { serviceId } });
+
+    const denied = await app.inject({
+      method: "POST",
+      url: "/slots/generate",
+      headers: asOther,
+      payload,
+    });
+    assertMissing(denied, "Service", serviceId);
+    assert.equal(await prisma.timeSlot.count({ where: { serviceId } }), before);
+
+    const own = await app.inject({
+      method: "POST",
+      url: "/slots/generate",
+      headers: asOwner,
+      payload,
+    });
+    assert.equal(own.statusCode, 201);
+    assert.ok((await prisma.timeSlot.count({ where: { serviceId } })) > before);
   });
 });

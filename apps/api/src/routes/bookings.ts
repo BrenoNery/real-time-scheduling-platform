@@ -57,7 +57,7 @@ export function registerBookingRoutes(app: FastifyInstance): void {
       );
     }
 
-    const bookings = await bookingService.listBookings(parsed.data);
+    const bookings = await bookingService.listBookings(request.user.sub, parsed.data);
     return reply.status(200).send(bookings);
   });
 
@@ -72,7 +72,7 @@ export function registerBookingRoutes(app: FastifyInstance): void {
     }
 
     try {
-      const booking = await bookingService.getBookingById(parsed.data.id);
+      const booking = await bookingService.getBookingById(parsed.data.id, request.user.sub);
       return reply.status(200).send(booking);
     } catch (err) {
       if (isNotFoundError(err)) {
@@ -99,7 +99,7 @@ export function registerBookingRoutes(app: FastifyInstance): void {
     }
 
     try {
-      const booking = await bookingService.cancelBooking(parsed.data.id);
+      const booking = await bookingService.cancelBooking(parsed.data.id, request.user.sub);
       return reply.status(200).send(booking);
     } catch (err) {
       if (isNotFoundError(err)) {
