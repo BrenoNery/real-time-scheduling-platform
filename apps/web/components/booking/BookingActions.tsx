@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
 
@@ -33,10 +34,18 @@ function toastForError(code: string, message: string): void {
 }
 
 export function BookingActions({ bookingId, status }: BookingActionsProps) {
+  const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
   if (status !== "CONFIRMED") {
     return null;
+  }
+
+  function toastForSession(message: string) {
+    toast.error(message, {
+      action: { label: "Sign in again", onClick: () => router.push("/login") },
+      duration: 10_000,
+    });
   }
 
   function handleCancel() {
@@ -45,13 +54,24 @@ export function BookingActions({ bookingId, status }: BookingActionsProps) {
     }
 
     startTransition(async () => {
-      const result = await cancelBooking(bookingId);
-      if (result.ok) {
-        toast.success("Booking cancelled.");
-        return;
-      }
+      try {
+        const result = await cancelBooking(bookingId);
+        if (result.ok) {
+          toast.success("Booking cancelled.");
+          return;
+        }
 
-      toastForError(result.code, result.message);
+        if (result.code === "UNAUTHORIZED") {
+          toastForSession("Your session has expired.");
+          return;
+        }
+
+        toastForError(result.code, result.message);
+      } catch {
+        // Without a valid cookie, proxy.ts redirects the action's POST to /login and the call
+        // rejects; uncaught, that replaces the whole page with an error screen.
+        toastForSession("Could not cancel. Your session may have expired.");
+      }
     });
   }
 

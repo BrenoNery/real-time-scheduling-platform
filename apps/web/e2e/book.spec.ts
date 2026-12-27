@@ -87,6 +87,38 @@ test("dashboard requires a provider session", async ({ page }) => {
   await expect(page).toHaveURL(/\/login$/);
 });
 
+test("cancelling from the dashboard without a session keeps the page up", async ({ page }) => {
+  const signInAsProvider = async () => {
+    await page.locator("#login-email").fill("provider@demo.local");
+    await page.locator("#login-password").fill("demo-password");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+  };
+
+  await page.goto("/login");
+  await signInAsProvider();
+  await page.goto("/dashboard/bookings");
+
+  const rows = page.getByRole("row");
+  const booking = rows.filter({ hasText: "Confirmed" }).first();
+  await expect(booking).toBeVisible();
+  const rowsBefore = await rows.allTextContents();
+
+  await page.context().clearCookies();
+  await booking.getByRole("button", { name: "Cancel" }).click();
+
+  await expect(page.getByText("Your session may have expired.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bookings" })).toBeVisible();
+  await expect(rows).toHaveText(rowsBefore);
+
+  await page.getByRole("button", { name: "Sign in again" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+
+  await signInAsProvider();
+  await page.goto("/dashboard/bookings");
+  await expect(rows).toHaveText(rowsBefore);
+});
+
 test("a client books, cancels from /my-bookings and signs in at /login", async ({ page }) => {
   const email = `e2e.${randomUUID()}@example.com`;
 
