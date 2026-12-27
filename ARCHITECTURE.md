@@ -505,17 +505,17 @@ Tracked in **Phase 6 — Authentication & Access Control**. SMS, webhooks, produ
 - JWT-based authentication (Fastify `@fastify/jwt`) — BRE-90
 - Role-based access control (Provider vs Client) — BRE-91
   - Public: `GET /health`, `POST /auth/login`, `POST /auth/register`, `GET /slots`. `PROVIDER`: `POST /slots/generate`, `PATCH /slots/:id`, `GET /bookings`, `GET /bookings/:id`, `DELETE /bookings/:id`. `CLIENT`: `POST /bookings`, which books the token subject and rejects a body `clientId` (422), `GET /me/bookings`, and `DELETE /bookings/:id` for its own bookings only.
-  - The web keeps the token in an httpOnly `session` cookie. `proxy.ts` verifies it with the same `JWT_SECRET` and sends anyone without a `PROVIDER` token from `/dashboard` to `/login`; Server Actions forward the token so the API still enforces the role.
+  - The web keeps the token in an httpOnly `session` cookie. `proxy.ts` verifies it with the same `JWT_SECRET` and sends anyone without a `PROVIDER` token from `/dashboard`, or without a `CLIENT` token from `/my-bookings`, to `/login` (which signs in both roles); Server Actions forward the token so the API still enforces the role.
 - Rate limiting on booking creation (`@fastify/rate-limit`) — BRE-92
 - CORS restricted to the web origin — BRE-93
 
 ### Ownership & Client Self-Service (Phase 7)
 
-Tracked in **Phase 7 — Ownership & Client Self-Service**. Provider ownership scoping (BRE-109) and the client bookings API (BRE-110) are implemented; BRE-111 is still planned. Password reset or claim, `REMINDER` jobs, `COMPLETED` transitions, SMS, webhooks, production deploy, and the Prisma 7 upgrade (BRE-81) stay out of this phase.
+Tracked in **Phase 7 — Ownership & Client Self-Service**. Provider ownership scoping (BRE-109), the client bookings API (BRE-110), and the client `/my-bookings` page (BRE-111) are implemented. Password reset or claim, `REMINDER` jobs, `COMPLETED` transitions, SMS, webhooks, production deploy, and the Prisma 7 upgrade (BRE-81) stay out of this phase.
 
 - Provider ownership scoping — BRE-109. `GET /bookings`, `GET /bookings/:id`, `DELETE /bookings/:id`, `PATCH /slots/:id`, and `POST /slots/generate` are limited to services where `Service.providerId` equals the token `sub`. A resource that belongs to another provider returns 404 `NOT_FOUND`, so its existence is not leaked.
 - Client bookings API — BRE-110. `GET /me/bookings` (`CLIENT`) returns the client's own bookings, newest first, cancelled ones included. `DELETE /bookings/:id` also accepts the owning `CLIENT` through the existing cancellation path (the slot becomes rebookable and the cancellation email job is enqueued). Another client's booking returns 404.
-- Client `/my-bookings` page — BRE-111. SSR page in `apps/web/app/(public)` that cancels through a Server Action. `proxy.ts` sends anyone without a `CLIENT` token to `/login`.
+- Client `/my-bookings` page — BRE-111. SSR page in `apps/web/app/(public)` that cancels through a Server Action. `proxy.ts` sends anyone without a `CLIENT` token to `/login`, where a client lands on `/my-bookings` after signing in. Unlike the direct PostgreSQL reads in section 3.1, the page reads `GET /me/bookings` through the API, which enforces ownership.
 - BRE-81 stays in the backlog: only Prisma 7.x `@prisma/config` depends on `deepmerge-ts` ≥ 8, and the project is on Prisma 6.19.3, so removing the override requires a major Prisma upgrade.
 
 **Known limitation:** users created by the old `/book` flow have no password and cannot log in. `POST /auth/register` is the only code path that creates users and always sets a password, and the seed always sets passwords for demo users, so no new passwordless users appear. Claiming or resetting those accounts is out of scope.

@@ -185,7 +185,7 @@ npm run db:migrate --workspace=@repo/database
 npm run db:seed --workspace=@repo/database
 ```
 
-The seed creates demo users that can log in through `POST /auth/login` with the password `demo-password`: `provider@demo.local` (Provider), `client1@demo.local` and `client2@demo.local` (Clients). Providers sign in at `/login` to open `/dashboard`; clients log in or register (`POST /auth/register`) on `/book`.
+The seed creates demo users that can log in through `POST /auth/login` with the password `demo-password`: `provider@demo.local` (Provider), `client1@demo.local` and `client2@demo.local` (Clients). Providers sign in at `/login` to open `/dashboard`; clients log in or register (`POST /auth/register`) on `/book`, and can also sign in at `/login` to open `/my-bookings`.
 
 ### 4. Start application services
 
