@@ -89,6 +89,14 @@ export default async function BookServicePage({ params }: PageProps) {
           signedInAs={client ? `${client.name} (${client.email})` : null}
         />
       </section>
+
+      {client ? (
+        <div className="mt-8">
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/my-bookings">My bookings →</Link>
+          </Button>
+        </div>
+      ) : null}
     </main>
   );
 }

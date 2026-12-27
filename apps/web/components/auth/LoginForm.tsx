@@ -4,12 +4,12 @@ import { useTransition } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { loginProvider } from "@/lib/actions/auth";
+import { login } from "@/lib/actions/auth";
 
 const inputClassName =
   "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 
-export function ProviderLoginForm() {
+export function LoginForm() {
   const [isPending, startTransition] = useTransition();
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -24,8 +24,8 @@ export function ProviderLoginForm() {
     const password = formData.get("password");
 
     startTransition(async () => {
-      // On success the action redirects to /dashboard.
-      const result = await loginProvider({
+      // On success the action redirects to the page for the account's role.
+      const result = await login({
         email: typeof email === "string" ? email : "",
         password: typeof password === "string" ? password : "",
       });

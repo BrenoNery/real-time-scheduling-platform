@@ -81,4 +81,52 @@ test("dashboard requires a provider session", async ({ page }) => {
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.getByRole("link", { name: "View Bookings →" }).click();
   await expect(page.getByRole("heading", { name: "Bookings" })).toBeVisible();
+
+  // A provider token does not open the client page.
+  await page.goto("/my-bookings");
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test("a client books, cancels from /my-bookings and signs in at /login", async ({ page }) => {
+  const email = `e2e.${randomUUID()}@example.com`;
+
+  await openServiceSlots(page, "Consultation");
+  await selectFirstAvailableSlot(page);
+  await page.locator("#book-name").fill("E2E Cancel Client");
+  await page.locator("#book-email").fill(email);
+  await page.locator("#book-password").fill(CLIENT_PASSWORD);
+  await page.getByRole("button", { name: "Confirm booking" }).click();
+  await expect(page.getByText("Booking confirmed.")).toBeVisible();
+
+  // A second booking stays confirmed, to try cancelling it without a session below.
+  await openServiceSlots(page, "Consultation");
+  await selectFirstAvailableSlot(page);
+  await page.getByRole("button", { name: "Confirm booking" }).click();
+  await expect(page.getByText("Booking confirmed.")).toBeVisible();
+
+  await page.getByRole("link", { name: "My bookings →" }).click();
+  // Newest first: the last row is the first booking made.
+  const booking = page.getByRole("row").filter({ hasText: "Consultation" }).last();
+  await expect(booking).toContainText("Confirmed");
+  await booking.getByRole("button", { name: "Cancel" }).click();
+  await expect(booking).toContainText("Cancelled");
+  await expect(booking.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+
+  await page.context().clearCookies();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("Your session may have expired.")).toBeVisible();
+  await page.getByRole("link", { name: "Sign in again" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/my-bookings");
+  await expect(page).toHaveURL(/\/login$/);
+  await page.locator("#login-email").fill(email);
+  await page.locator("#login-password").fill(CLIENT_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+
+  await expect(page).toHaveURL(/\/my-bookings$/);
+  await expect(booking).toContainText("Cancelled");
+
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/login$/);
 });

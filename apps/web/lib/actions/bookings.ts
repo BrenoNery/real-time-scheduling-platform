@@ -166,6 +166,7 @@ export async function cancelBooking(bookingId: string): Promise<ActionResult> {
 
   if (response.ok) {
     revalidatePath("/dashboard/bookings");
+    revalidatePath("/my-bookings");
     return { ok: true };
   }
 
