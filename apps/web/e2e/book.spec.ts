@@ -180,7 +180,7 @@ test("cancelling a booking already cancelled in another tab updates the row", as
   await expect(page.getByRole("cell", { name: "Cancelled", exact: true })).toBeVisible();
 
   await staleBooking.getByRole("button", { name: "Cancel" }).click();
-  await expect(staleBooking.getByText("Booking is already cancelled.")).toBeVisible();
   await expect(staleBooking.getByRole("cell", { name: "Cancelled", exact: true })).toBeVisible();
   await expect(staleBooking.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+  await expect(staleBooking.getByText("Booking is already cancelled.")).toBeVisible();
 });
