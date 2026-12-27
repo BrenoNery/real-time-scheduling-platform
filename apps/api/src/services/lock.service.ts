@@ -14,7 +14,7 @@ export type LockedSlotRow = {
 
 export class LockService {
   /**
-   * Pessimistically lock an AVAILABLE time slot row for the duration of `tx`.
+   * Pessimistically lock an AVAILABLE, not yet started time slot row for the duration of `tx`.
    * Concurrent transactions block on FOR UPDATE until this one commits/rolls back.
    */
   async acquireSlotLock(tx: DbTransaction, slotId: string): Promise<LockedSlotRow> {
@@ -26,7 +26,9 @@ export class LockService {
     `;
 
     const slot = rows[0];
-    if (!slot) {
+    // Compared here, not in SQL: starts_at holds UTC without a time zone, and now() is
+    // the transaction start, which may predate the wait for the lock.
+    if (!slot || slot.starts_at <= new Date()) {
       throw new SlotUnavailableError(slotId);
     }
 

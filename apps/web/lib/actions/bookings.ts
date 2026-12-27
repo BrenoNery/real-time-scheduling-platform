@@ -94,6 +94,7 @@ export async function bookPublicSlot(input: BookPublicSlotInput): Promise<Action
       id: input.slotId,
       serviceId: input.serviceId,
       status: SlotStatus.AVAILABLE,
+      startsAt: { gt: new Date() },
     },
     select: { id: true },
   });
