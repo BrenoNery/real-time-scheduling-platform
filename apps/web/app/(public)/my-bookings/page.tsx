@@ -86,9 +86,10 @@ function BookingList({ bookings }: { bookings: MyBooking[] }) {
             </TableCell>
             <TableCell>{STATUS_LABELS[booking.status]}</TableCell>
             <TableCell>
-              {booking.status === "CONFIRMED" ? (
-                <CancelBookingButton bookingId={booking.id} />
-              ) : null}
+              <CancelBookingButton
+                bookingId={booking.id}
+                isConfirmed={booking.status === "CONFIRMED"}
+              />
             </TableCell>
           </TableRow>
         ))}

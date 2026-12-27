@@ -162,3 +162,25 @@ test("a client books, cancels from /my-bookings and signs in at /login", async (
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/login$/);
 });
+
+test("cancelling a booking already cancelled in another tab updates the row", async ({ page }) => {
+  await openServiceSlots(page, "Consultation");
+  await selectFirstAvailableSlot(page);
+  await fillNewClient(page, "E2E Two Tabs Client");
+  await page.getByRole("button", { name: "Confirm booking" }).click();
+  await expect(page.getByText("Booking confirmed.")).toBeVisible();
+
+  await page.goto("/my-bookings");
+  const otherTab = await page.context().newPage();
+  await otherTab.goto("/my-bookings");
+  const staleBooking = otherTab.getByRole("row").filter({ hasText: "Consultation" });
+  await expect(staleBooking.getByRole("button", { name: "Cancel" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("cell", { name: "Cancelled", exact: true })).toBeVisible();
+
+  await staleBooking.getByRole("button", { name: "Cancel" }).click();
+  await expect(staleBooking.getByText("Booking is already cancelled.")).toBeVisible();
+  await expect(staleBooking.getByRole("cell", { name: "Cancelled", exact: true })).toBeVisible();
+  await expect(staleBooking.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+});
