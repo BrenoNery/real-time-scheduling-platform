@@ -43,6 +43,7 @@ export default async function BookServicePage({ params }: PageProps) {
     where: {
       serviceId,
       status: SlotStatus.AVAILABLE,
+      startsAt: { gt: new Date() },
     },
     orderBy: { startsAt: "asc" },
     select: {

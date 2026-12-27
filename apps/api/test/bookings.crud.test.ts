@@ -23,6 +23,8 @@ describe("Booking API CRUD (BRE-41)", () => {
   let slotId: string;
   let conflictSlotId: string;
   let rebookSlotId: string;
+  let startedSlotId: string;
+  let upcomingSlotId: string;
   let clientId: string;
   let otherClientId: string;
 
@@ -80,6 +82,23 @@ describe("Booking API CRUD (BRE-41)", () => {
     conflictSlotId = conflictSlot.id;
     rebookSlotId = rebookSlot.id;
 
+    // Close to now on purpose: a timezone mistake of a few hours would flip both cases.
+    const now = Date.now();
+    const [startedSlot, upcomingSlot] = await Promise.all(
+      [now - 5 * 60_000, now + 60 * 60_000].map((startsAt) =>
+        prisma.timeSlot.create({
+          data: {
+            serviceId,
+            startsAt: new Date(startsAt),
+            endsAt: new Date(startsAt + 30 * 60_000),
+            status: SlotStatus.AVAILABLE,
+          },
+        }),
+      ),
+    );
+    startedSlotId = startedSlot!.id;
+    upcomingSlotId = upcomingSlot!.id;
+
     const [client, otherClient] = await Promise.all([
       prisma.user.create({
         data: {
@@ -102,7 +121,9 @@ describe("Booking API CRUD (BRE-41)", () => {
 
   after(async () => {
     try {
-      const slotIds = [slotId, conflictSlotId, rebookSlotId].filter(Boolean);
+      const slotIds = [slotId, conflictSlotId, rebookSlotId, startedSlotId, upcomingSlotId].filter(
+        Boolean,
+      );
       if (slotIds.length > 0) {
         const bookings = await prisma.booking.findMany({
           where: { slotId: { in: slotIds } },
@@ -319,6 +340,35 @@ describe("Booking API CRUD (BRE-41)", () => {
     assert.equal(third.statusCode, 409);
     const thirdBody = third.json() as { error: { code: string } };
     assert.equal(thirdBody.error.code, ErrorCode.SLOT_UNAVAILABLE);
+  });
+
+  it("returns 409 SLOT_UNAVAILABLE for a slot that has already started (BRE-127)", async () => {
+    const before = await prisma.timeSlot.findUniqueOrThrow({ where: { id: startedSlotId } });
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/bookings",
+      headers: authHeader(app, clientId, Role.CLIENT),
+      payload: { slotId: startedSlotId },
+    });
+    assert.equal(res.statusCode, 409);
+    const body = res.json() as { error: { code: string; details?: { slotId?: string } } };
+    assert.equal(body.error.code, ErrorCode.SLOT_UNAVAILABLE);
+    assert.equal(body.error.details?.slotId, startedSlotId);
+
+    assert.equal(await prisma.booking.count({ where: { slotId: startedSlotId } }), 0);
+    const slot = await prisma.timeSlot.findUniqueOrThrow({ where: { id: startedSlotId } });
+    assert.deepEqual(slot, before);
+  });
+
+  it("books a slot that starts soon (BRE-127)", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/bookings",
+      headers: authHeader(app, clientId, Role.CLIENT),
+      payload: { slotId: upcomingSlotId },
+    });
+    assert.equal(res.statusCode, 201);
   });
 
   it("returns 404 envelope for unknown booking id on GET and DELETE", async () => {
