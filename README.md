@@ -297,18 +297,27 @@ The following Issues are planned for creation in Linear upon documentation appro
 | 🟢 Low    | Seed data & demo scenarios           | `[Database]` |
 | 🟢 Low    | CI pipeline (lint, test, build)      | `[DevOps]`   |
 
-Phases 1–6 of that roadmap are **complete**, including Phase 6 — Authentication & Access Control (BRE-90, BRE-91, BRE-92, BRE-93).
+Phases 1–7 of that roadmap are **complete**, including Phase 7 — Ownership & Client Self-Service (BRE-108, BRE-109, BRE-110, BRE-111).
 
-The active milestone is **Phase 7 — Ownership & Client Self-Service**:
+The active milestone is **Phase 8 — Provider Schedule Management**:
 
-| Priority  | Issue                                                | Context      | Linear  |
-| --------- | ---------------------------------------------------- | ------------ | ------- |
-| 🟠 High   | Scope provider routes to the provider's own services | `[Backend]`  | BRE-109 |
-| 🟡 Medium | Document Phase 7 as the active roadmap               | `[Docs]`     | BRE-108 |
-| 🟡 Medium | Client bookings API: list and cancel own bookings    | `[Backend]`  | BRE-110 |
-| 🟡 Medium | Client /my-bookings page                             | `[Frontend]` | BRE-111 |
+| Priority  | Issue                                                     | Context      | Linear  |
+| --------- | --------------------------------------------------------- | ------------ | ------- |
+| 🟠 High   | Reject bookings on slots that have already started        | `[Backend]`  | BRE-127 |
+| 🟠 High   | Provider services API: list, create and edit own services | `[Backend]`  | BRE-129 |
+| 🟡 Medium | Document Phase 8 as the active roadmap                    | `[Docs]`     | BRE-128 |
+| 🟡 Medium | Analyze showing times in the user's local timezone        | `[Docs]`     | BRE-130 |
+| 🟡 Medium | Dashboard services page                                   | `[Frontend]` | BRE-131 |
+| 🟡 Medium | Dashboard slots page: generate, block and unblock         | `[Frontend]` | BRE-132 |
 
-BRE-81 stays in the backlog until a published `@prisma/config` depends on `deepmerge-ts` ≥ 8. Password reset or claim, SMS, webhooks, production deploy, reminder jobs, and `COMPLETED` transitions are not part of this phase.
+BRE-127 is implemented. The agreed order is BRE-127 → BRE-128 → BRE-129 → BRE-131 → BRE-130 → BRE-132. Deleting services, `COMPLETED` transitions, reminder jobs, password reset, attempt limits on login and registration, production deploy, SMS, and webhooks are not part of this phase.
+
+Planned next (issues not created yet, except BRE-81):
+
+- **Phase 9 — Booking Lifecycle:** `COMPLETED` transitions and `REMINDER` emails, with scheduled work in the BullMQ worker.
+- **Phase 10 — Production Readiness:** password reset by email, attempt limits on login and registration, production deploy, and BRE-81.
+
+BRE-81 (removing the `deepmerge-ts` override) no longer waits for a release: `@prisma/config` 7.10.1 depends on `deepmerge-ts` 8.0.2, but the project is on Prisma 6.19.3, so removing the override needs a major Prisma upgrade.
 
 ---
 
