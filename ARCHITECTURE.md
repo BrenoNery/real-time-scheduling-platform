@@ -266,10 +266,15 @@ sequenceDiagram
     API->>PG: BEGIN TRANSACTION
     API->>PG: SELECT * FROM time_slots<br/>WHERE id = $1 AND status = 'AVAILABLE'<br/>FOR UPDATE
     Note over PG: Row locked — concurrent<br/>requests block here
-    API->>PG: UPDATE time_slots SET status = 'BOOKED'
-    API->>PG: INSERT INTO bookings (...)
-    API->>PG: COMMIT
-    API-->>C1: 201 Created
+    alt Slot has not started
+        API->>PG: UPDATE time_slots SET status = 'BOOKED'
+        API->>PG: INSERT INTO bookings (...)
+        API->>PG: COMMIT
+        API-->>C1: 201 Created
+    else Slot already started
+        API->>PG: ROLLBACK
+        API-->>C1: 409 SLOT_UNAVAILABLE
+    end
 
     participant C2 as Client B
     C2->>API: POST /bookings { slotId }
@@ -293,7 +298,8 @@ async function acquireSlotLock(tx: PrismaTransaction, slotId: string) {
       AND status = 'AVAILABLE'
     FOR UPDATE
   `;
-  if (!slot) throw new SlotUnavailableError(slotId);
+  // Compared here, not in SQL: starts_at holds UTC without a time zone.
+  if (!slot || slot.starts_at <= new Date()) throw new SlotUnavailableError(slotId);
   return slot;
 }
 ```
@@ -520,25 +526,50 @@ Tracked in **Phase 7 — Ownership & Client Self-Service**. Provider ownership s
 
 **Known limitation:** users created by the old `/book` flow have no password and cannot log in. `POST /auth/register` is the only code path that creates users and always sets a password, and the seed always sets passwords for demo users, so no new passwordless users appear. Claiming or resetting those accounts is out of scope.
 
+### Provider Schedule Management (Phase 8)
+
+Tracked in **Phase 8 — Provider Schedule Management**. Only BRE-127 is implemented; the other items are planned. The agreed order is BRE-127 → BRE-128 → BRE-129 → BRE-131 → BRE-130 → BRE-132. Deleting services, `COMPLETED` transitions, `REMINDER` jobs, password reset, attempt limits on login and registration, production deploy, SMS, and webhooks stay out of this phase.
+
+Agreed rules:
+
+- Changing a service's duration affects only slots generated afterwards; existing slots and bookings don't change.
+- Services cannot be deleted.
+
+Issues:
+
+- Started slots — BRE-127 (implemented). `POST /bookings` refuses a slot that has already started with 409 `SLOT_UNAVAILABLE`, checked in the same transaction and under the same lock, and `/book/[serviceId]` lists only future slots.
+- Provider services API — BRE-129 (planned). `GET /services`, `POST /services`, and `PATCH /services/:id` will be available to `PROVIDER`, limited to the provider's own services. Another provider's service will return 404.
+- Timezone analysis — BRE-130 (planned). It will analyze showing times in the user's local timezone and end in a recommendation, not code. UTC remains the timezone in use until a decision is made.
+- Dashboard services page — BRE-131 (planned, blocked by BRE-129). It will live at `/dashboard/services`.
+- Dashboard slots page — BRE-132 (planned, blocked by BRE-130 and BRE-131). `/dashboard/services/[serviceId]/slots` will generate, block, and unblock slots using the existing `POST /slots/generate` and `PATCH /slots/:id`.
+
+### Planned Phases (9 and 10)
+
+Their issues have not been created yet, except BRE-81.
+
+- **Phase 9 — Booking Lifecycle:** `COMPLETED` transitions and `REMINDER` emails, with scheduled work in the BullMQ worker.
+- **Phase 10 — Production Readiness:** password reset by email, attempt limits on login and registration, and production deploy. BRE-81 is already in this milestone.
+
 ---
 
 ## 10. Initial Linear Issues
 
 The following Issues live in the Linear project **[Real-Time Scheduling Platform](https://linear.app/breno-nery/project/real-time-scheduling-platform-8335a3f3ee49)**. Development is organized into **Milestones (phases)** to track progress across the roadmap.
 
-> **Note on numbering:** The Linear team already had prior issues, so live identifiers start at **BRE-33**. The `BRE-1 … BRE-25` labels below are documentation references; the mapping to live Linear IDs is in the phase table.
+> **Note on numbering:** The Linear team already had prior issues, so live identifiers start at **BRE-33**. The `BRE-1 … BRE-31` labels below are documentation references; the mapping to live Linear IDs is in the phase table.
 
 ### Development Phases (Milestones)
 
-| Milestone                                     | Target     | Issues (Linear ID)                     | Goal                                                            |
-| --------------------------------------------- | ---------- | -------------------------------------- | --------------------------------------------------------------- |
-| **Phase 1 — Foundation & Data**               | 2026-07-26 | BRE-33, BRE-34, BRE-35, BRE-44         | Monorepo, infra, Prisma schema, seed data                       |
-| **Phase 2 — Backend Core & Concurrency**      | 2026-08-09 | BRE-36, BRE-37, BRE-41                 | Fastify API, locking PoC, booking CRUD                          |
-| **Phase 3 — Frontend & SSR Dashboard**        | 2026-08-23 | BRE-38, BRE-40, BRE-43                 | Next.js, SSR dashboard, Server Actions                          |
-| **Phase 4 — Notifications & Delivery**        | 2026-09-06 | BRE-45, BRE-42                         | BullMQ email worker, CI pipeline                                |
-| **Phase 5 — Availability & Public Booking**   | 2026-09-20 | BRE-76, BRE-77, BRE-78, BRE-79, BRE-80 | Rebookable cancel, slots API, public `/book`, cancel email, E2E |
-| **Phase 6 — Authentication & Access Control** | 2026-10-18 | BRE-90, BRE-91, BRE-92, BRE-93         | JWT login, Provider/Client access, booking rate limit, CORS     |
-| **Phase 7 — Ownership & Client Self-Service** | 2026-12-06 | BRE-108, BRE-109, BRE-110, BRE-111     | Provider ownership scoping, client bookings API, `/my-bookings` |
+| Milestone                                     | Target     | Issues (Linear ID)                                   | Goal                                                            |
+| --------------------------------------------- | ---------- | ---------------------------------------------------- | --------------------------------------------------------------- |
+| **Phase 1 — Foundation & Data**               | 2026-07-26 | BRE-33, BRE-34, BRE-35, BRE-44                       | Monorepo, infra, Prisma schema, seed data                       |
+| **Phase 2 — Backend Core & Concurrency**      | 2026-08-09 | BRE-36, BRE-37, BRE-41                               | Fastify API, locking PoC, booking CRUD                          |
+| **Phase 3 — Frontend & SSR Dashboard**        | 2026-08-23 | BRE-38, BRE-40, BRE-43                               | Next.js, SSR dashboard, Server Actions                          |
+| **Phase 4 — Notifications & Delivery**        | 2026-09-06 | BRE-45, BRE-42                                       | BullMQ email worker, CI pipeline                                |
+| **Phase 5 — Availability & Public Booking**   | 2026-09-20 | BRE-76, BRE-77, BRE-78, BRE-79, BRE-80               | Rebookable cancel, slots API, public `/book`, cancel email, E2E |
+| **Phase 6 — Authentication & Access Control** | 2026-10-18 | BRE-90, BRE-91, BRE-92, BRE-93                       | JWT login, Provider/Client access, booking rate limit, CORS     |
+| **Phase 7 — Ownership & Client Self-Service** | 2026-12-06 | BRE-108, BRE-109, BRE-110, BRE-111                   | Provider ownership scoping, client bookings API, `/my-bookings` |
+| **Phase 8 — Provider Schedule Management**    | 2027-01-31 | BRE-127, BRE-128, BRE-129, BRE-130, BRE-131, BRE-132 | Provider services API, dashboard services and slots pages       |
 
 ### Doc → Linear ID Mapping
 
@@ -569,6 +600,12 @@ The following Issues live in the Linear project **[Real-Time Scheduling Platform
 | BRE-23  | BRE-109   | Phase 7   |
 | BRE-24  | BRE-110   | Phase 7   |
 | BRE-25  | BRE-111   | Phase 7   |
+| BRE-26  | BRE-127   | Phase 8   |
+| BRE-27  | BRE-128   | Phase 8   |
+| BRE-28  | BRE-129   | Phase 8   |
+| BRE-29  | BRE-130   | Phase 8   |
+| BRE-30  | BRE-131   | Phase 8   |
+| BRE-31  | BRE-132   | Phase 8   |
 
 ---
 
