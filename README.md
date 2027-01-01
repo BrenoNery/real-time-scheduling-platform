@@ -310,7 +310,7 @@ The active milestone is **Phase 8 — Provider Schedule Management**:
 | 🟡 Medium | Dashboard services page                                   | `[Frontend]` | BRE-131 |
 | 🟡 Medium | Dashboard slots page: generate, block and unblock         | `[Frontend]` | BRE-132 |
 
-BRE-127 is implemented. The agreed order is BRE-127 → BRE-128 → BRE-129 → BRE-131 → BRE-130 → BRE-132. Deleting services, `COMPLETED` transitions, reminder jobs, password reset, attempt limits on login and registration, production deploy, SMS, and webhooks are not part of this phase.
+BRE-127 and BRE-129 are implemented. The agreed order is BRE-127 → BRE-128 → BRE-129 → BRE-131 → BRE-130 → BRE-132. Deleting services, `COMPLETED` transitions, reminder jobs, password reset, attempt limits on login and registration, production deploy, SMS, and webhooks are not part of this phase.
 
 Planned next (issues not created yet, except BRE-81):
 

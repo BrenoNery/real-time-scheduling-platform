@@ -142,8 +142,10 @@ Server Components read directly from PostgreSQL. Mutations go through Server Act
 | `routes/health.ts`               | Health check endpoint                             |
 | `routes/bookings.ts`             | Booking CRUD + concurrency-safe create            |
 | `routes/slots.ts`                | Slot availability listing, generation, blocking   |
+| `routes/services.ts`             | Provider's own services: list, create, edit       |
 | `services/booking.service.ts`    | Transaction orchestration                         |
 | `services/slot.service.ts`       | Slot listing, advisory-locked bulk generation     |
+| `services/service.service.ts`    | Owner-scoped service reads and writes             |
 | `services/lock.service.ts`       | PostgreSQL lock acquisition                       |
 | `queues/notification.queue.ts`   | BullMQ producer                                   |
 | `workers/notification.worker.ts` | BullMQ consumer (separate process)                |
@@ -510,7 +512,7 @@ Tracked in **Phase 6 — Authentication & Access Control**. SMS, webhooks, produ
 
 - JWT-based authentication (Fastify `@fastify/jwt`) — BRE-90
 - Role-based access control (Provider vs Client) — BRE-91
-  - Public: `GET /health`, `POST /auth/login`, `POST /auth/register`, `GET /slots`. `PROVIDER`: `POST /slots/generate`, `PATCH /slots/:id`, `GET /bookings`, `GET /bookings/:id`, `DELETE /bookings/:id`. `CLIENT`: `POST /bookings`, which books the token subject and rejects a body `clientId` (422), `GET /me/bookings`, and `DELETE /bookings/:id` for its own bookings only.
+  - Public: `GET /health`, `POST /auth/login`, `POST /auth/register`, `GET /slots`. `PROVIDER`: `GET /services`, `POST /services`, `PATCH /services/:id`, `POST /slots/generate`, `PATCH /slots/:id`, `GET /bookings`, `GET /bookings/:id`, `DELETE /bookings/:id`. `CLIENT`: `POST /bookings`, which books the token subject and rejects a body `clientId` (422), `GET /me/bookings`, and `DELETE /bookings/:id` for its own bookings only.
   - The web keeps the token in an httpOnly `session` cookie. `proxy.ts` verifies it with the same `JWT_SECRET` and sends anyone without a `PROVIDER` token from `/dashboard`, or without a `CLIENT` token from `/my-bookings`, to `/login` (which signs in both roles); Server Actions forward the token so the API still enforces the role.
 - Rate limiting on booking creation (`@fastify/rate-limit`) — BRE-92
 - CORS restricted to the web origin — BRE-93
@@ -528,7 +530,7 @@ Tracked in **Phase 7 — Ownership & Client Self-Service**. Provider ownership s
 
 ### Provider Schedule Management (Phase 8)
 
-Tracked in **Phase 8 — Provider Schedule Management**. Only BRE-127 is implemented; the other items are planned. The agreed order is BRE-127 → BRE-128 → BRE-129 → BRE-131 → BRE-130 → BRE-132. Deleting services, `COMPLETED` transitions, `REMINDER` jobs, password reset, attempt limits on login and registration, production deploy, SMS, and webhooks stay out of this phase.
+Tracked in **Phase 8 — Provider Schedule Management**. BRE-127 and BRE-129 are implemented; BRE-130, BRE-131, and BRE-132 are planned. The agreed order is BRE-127 → BRE-128 → BRE-129 → BRE-131 → BRE-130 → BRE-132. Deleting services, `COMPLETED` transitions, `REMINDER` jobs, password reset, attempt limits on login and registration, production deploy, SMS, and webhooks stay out of this phase.
 
 Agreed rules:
 
@@ -538,9 +540,9 @@ Agreed rules:
 Issues:
 
 - Started slots — BRE-127 (implemented). `POST /bookings` refuses a slot that has already started with 409 `SLOT_UNAVAILABLE`, checked in the same transaction and under the same lock, and `/book/[serviceId]` lists only future slots.
-- Provider services API — BRE-129 (planned). `GET /services`, `POST /services`, and `PATCH /services/:id` will be available to `PROVIDER`, limited to the provider's own services. Another provider's service will return 404.
+- Provider services API — BRE-129 (implemented). `GET /services`, `POST /services`, and `PATCH /services/:id` are available to `PROVIDER`, limited to the provider's own services. The owner is the token `sub`, and a body `providerId` or any other unknown field returns 422. `name` must not be blank and `durationMinutes` is an integer from 1 to 1440; an omitted `description` is stored as empty. `PATCH` changes only the fields sent (at least one), and another provider's service returns 404.
 - Timezone analysis — BRE-130 (planned). It will analyze showing times in the user's local timezone and end in a recommendation, not code. UTC remains the timezone in use until a decision is made.
-- Dashboard services page — BRE-131 (planned, blocked by BRE-129). It will live at `/dashboard/services`.
+- Dashboard services page — BRE-131 (planned). It will live at `/dashboard/services`.
 - Dashboard slots page — BRE-132 (planned, blocked by BRE-130 and BRE-131). `/dashboard/services/[serviceId]/slots` will generate, block, and unblock slots using the existing `POST /slots/generate` and `PATCH /slots/:id`.
 
 ### Planned Phases (9 and 10)

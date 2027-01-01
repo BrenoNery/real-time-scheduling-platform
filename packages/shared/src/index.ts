@@ -47,3 +47,10 @@ export type {
   SlotIdParams,
   UpdateSlotBody,
 } from "./slots.js";
+
+export {
+  createServiceBodySchema,
+  updateServiceBodySchema,
+  serviceIdParamsSchema,
+} from "./services.js";
+export type { CreateServiceBody, UpdateServiceBody, ServiceIdParams } from "./services.js";

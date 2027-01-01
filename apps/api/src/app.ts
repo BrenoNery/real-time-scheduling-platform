@@ -7,6 +7,7 @@ import { closeNotificationQueue } from "./queues/notification.queue.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerBookingRoutes } from "./routes/bookings.js";
 import { registerHealthRoutes } from "./routes/health.js";
+import { registerServiceRoutes } from "./routes/services.js";
 import { registerSlotRoutes } from "./routes/slots.js";
 
 export async function buildApp(options?: { logger?: boolean }) {
@@ -22,6 +23,7 @@ export async function buildApp(options?: { logger?: boolean }) {
   registerAuthRoutes(app);
   registerBookingRoutes(app);
   registerSlotRoutes(app);
+  registerServiceRoutes(app);
 
   app.addHook("onClose", async () => {
     await closeNotificationQueue();
